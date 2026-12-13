@@ -129,7 +129,33 @@ fi
 say "Installing into a private virtual environment ($VENV_DIR)"
 rm -rf "$VENV_DIR"; [ -d "$OLD_VENV_DIR" ] && rm -rf "$OLD_VENV_DIR"
 mkdir -p "$(dirname "$VENV_DIR")" "$BIN_DIR"
-"$PYTHON" -m venv "$VENV_DIR" || { rm -rf "$VENV_DIR"; die "could not create a virtual environment. On Debian/Ubuntu: sudo apt install python3-venv"; }
+fetch() {  # fetch URL FILE
+  if have curl; then curl -fsSL "$1" -o "$2"
+  elif have wget; then wget -qO "$2" "$1"
+  else return 1; fi
+}
+
+# Debian/Ubuntu/Mint split ensurepip out into python3.X-venv. Without it a plain
+# `python -m venv` fails, so build the venv without pip and bootstrap pip ourselves.
+bootstrap_pip() {
+  local pyver gp
+  pyver="$("$VENV_DIR/bin/python" -c 'import sys; print("%d.%d" % sys.version_info[:2])')"
+  [ -n "$TMP" ] || TMP="$(mktemp -d)"
+  gp="$TMP/get-pip.py"
+  # Python versions past end-of-life get a pinned copy under pip/X.Y/; current ones use the main one.
+  fetch "https://bootstrap.pypa.io/pip/$pyver/get-pip.py" "$gp" 2>/dev/null \
+    || fetch "https://bootstrap.pypa.io/get-pip.py" "$gp" \
+    || return 1
+  "$VENV_DIR/bin/python" "$gp" --quiet --no-warn-script-location
+}
+
+if ! "$PYTHON" -m venv "$VENV_DIR" >/dev/null 2>&1; then
+  rm -rf "$VENV_DIR"
+  note "python -m venv failed (on Debian/Ubuntu/Mint, python3-venv is usually missing); setting up pip another way"
+  "$PYTHON" -m venv --without-pip "$VENV_DIR" \
+    && bootstrap_pip \
+    || { rm -rf "$VENV_DIR"; die "could not create a virtual environment. On Debian/Ubuntu/Mint: sudo apt install python3-venv (or $(basename "$PYTHON")-venv), then run this again."; }
+fi
 "$VENV_DIR/bin/python" -m pip install --quiet --upgrade pip >/dev/null 2>&1 || true
 if ! "$VENV_DIR/bin/python" -m pip install "$SRC"; then
   rm -rf "$VENV_DIR"; die "pip could not install rind (see the messages above)"
