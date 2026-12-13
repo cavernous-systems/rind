@@ -5,6 +5,7 @@
 #
 # Environment:  RIND_REF=<tag|branch>  install that instead of the newest release (default) or main
 #               RIND_NO_IMAGES=1       skip Pillow (image previews)
+#               RIND_NO_MODIFY_RC=1    don't touch your shell startup file (PATH + cd-on-exit)
 # Options:      --uninstall            remove rind (and its venv, if the script made one)
 set -euo pipefail
 
@@ -22,6 +23,52 @@ have() { command -v "$1" >/dev/null 2>&1; }
 TMP=""
 trap '[ -n "$TMP" ] && rm -rf "$TMP"' EXIT
 
+# ---------------------------------------------------------------- shell setup
+# A marked block in the shell's startup file puts rind on PATH and loads the
+# cd-on-exit integration. Re-running replaces the block; --uninstall removes it.
+MARK_BEGIN="# >>> rind >>>"
+MARK_END="# <<< rind <<<"
+
+rc_files() {  # every startup file this script may have written to
+  printf '%s\n' "$HOME/.bashrc" "${ZDOTDIR:-$HOME}/.zshrc" "${XDG_CONFIG_HOME:-$HOME/.config}/fish/conf.d/rind.fish"
+}
+
+strip_block() {  # strip_block FILE: remove our marked block, if present
+  [ -f "$1" ] && grep -qF "$MARK_BEGIN" "$1" || return 0
+  local tmp; tmp="$(mktemp)"
+  awk -v b="$MARK_BEGIN" -v e="$MARK_END" '$0==b{skip=1;next} $0==e{skip=0;next} !skip' "$1" >"$tmp"
+  cat "$tmp" >"$1"; rm -f "$tmp"   # cat keeps the file's permissions and any symlink
+}
+
+setup_shell() {  # setup_shell BINDIR
+  local bin="$1" sh rc block
+  sh="$(basename "${SHELL:-bash}")"
+  case "$sh" in
+    bash) rc="$HOME/.bashrc" ;;
+    zsh)  rc="${ZDOTDIR:-$HOME}/.zshrc" ;;
+    fish) rc="${XDG_CONFIG_HOME:-$HOME/.config}/fish/conf.d/rind.fish" ;;
+    *)    note "Your shell ($sh) isn't set up automatically. Make sure $bin is on your PATH; see the README for the cd-on-exit integration."
+          return 0 ;;
+  esac
+  if [ "$sh" = fish ]; then
+    block="$MARK_BEGIN
+contains -- \"$bin\" \$PATH; or set -gx PATH \"$bin\" \$PATH
+command -q rind; and rind --init fish | source
+$MARK_END"
+  else
+    block="$MARK_BEGIN
+case \":\$PATH:\" in *\":$bin:\"*) ;; *) export PATH=\"$bin:\$PATH\" ;; esac
+command -v rind >/dev/null 2>&1 && eval \"\$(rind --init $sh)\"
+$MARK_END"
+  fi
+  mkdir -p "$(dirname "$rc")"; touch "$rc"
+  strip_block "$rc"
+  [ -s "$rc" ] && [ -n "$(tail -n1 "$rc")" ] && printf '\n' >>"$rc"
+  printf '%s\n' "$block" >>"$rc"
+  say "Set up $rc (PATH and cd-on-exit)"
+  NEW_SHELL_NEEDED=1
+}
+
 # ---------------------------------------------------------------- uninstall
 if [ "${1:-}" = "--uninstall" ]; then
   have pipx && pipx uninstall rind 2>/dev/null && say "Removed the pipx install" || true
@@ -32,6 +79,11 @@ if [ "${1:-}" = "--uninstall" ]; then
   if [ -L "$BIN_DIR/rind" ]; then
     case "$(readlink "$BIN_DIR/rind")" in *rind*venv*) rm -f "$BIN_DIR/rind"; say "Removed $BIN_DIR/rind";; esac
   fi
+  while IFS= read -r f; do
+    [ -f "$f" ] && grep -qF "$MARK_BEGIN" "$f" && strip_block "$f" && say "Removed rind's lines from $f"
+  done < <(rc_files)
+  f="${XDG_CONFIG_HOME:-$HOME/.config}/fish/conf.d/rind.fish"
+  [ -f "$f" ] && ! grep -q '[^[:space:]]' "$f" && rm -f "$f"
   note "Your settings in ~/.config/rind are left alone."
   exit 0
 fi
@@ -92,15 +144,18 @@ else
   fi
 fi
 
-done_msg() {
-  say "rind is installed: $*"
-  case ":$PATH:" in
-    *":$BIN_DIR:"*) ;;
-    *) note "Add $BIN_DIR to your PATH so the 'rind' command is found:"
-       note "  echo 'export PATH=\"$BIN_DIR:\$PATH\"' >> ~/.bashrc" ;;
-  esac
+done_msg() {  # done_msg HOW BINDIR
+  say "rind is installed ($1): $2/rind"
+  NEW_SHELL_NEEDED=0
+  if [ -n "${RIND_NO_MODIFY_RC:-}" ]; then
+    case ":$PATH:" in *":$2:"*) ;; *) note "Add $2 to your PATH so the 'rind' command is found." ;; esac
+    note "To make quitting rind cd your shell, see \"Shell integration\" in the README."
+  else
+    setup_shell "$2"
+  fi
   note "Run:  rind        Update later:  rind --update        Check your setup:  rind --doctor"
-  note "To make quitting rind cd your shell:  eval \"\$(rind --init bash)\"  (see the README)"
+  [ "$NEW_SHELL_NEEDED" = 1 ] && note "Open a new terminal (or run: exec \$SHELL) to start using it."
+  return 0
 }
 
 IMAGES=1; [ -n "${RIND_NO_IMAGES:-}" ] && IMAGES=0
@@ -109,7 +164,7 @@ IMAGES=1; [ -n "${RIND_NO_IMAGES:-}" ] && IMAGES=0
 if have uv; then
   say "Installing with uv"
   if { [ $IMAGES = 1 ] && uv tool install --force --reinstall --with pillow "$SRC"; } || uv tool install --force --reinstall "$SRC"; then
-    done_msg "uv tool"; exit 0
+    done_msg "uv tool" "$(uv tool dir --bin 2>/dev/null || echo "$BIN_DIR")"; exit 0
   fi
   note "uv could not install it; trying the next method"
 fi
@@ -119,7 +174,7 @@ if have pipx; then
   say "Installing with pipx"
   if pipx install --force "$SRC"; then
     [ $IMAGES = 1 ] && { pipx inject rind pillow >/dev/null 2>&1 || note "Pillow could not be added; image previews are off"; }
-    done_msg "pipx"; exit 0
+    done_msg "pipx" "$(pipx environment --value PIPX_BIN_DIR 2>/dev/null || echo "$BIN_DIR")"; exit 0
   fi
   note "pipx could not install it; trying the next method"
 fi
@@ -162,4 +217,4 @@ if ! "$VENV_DIR/bin/python" -m pip install "$SRC"; then
 fi
 [ $IMAGES = 1 ] && { "$VENV_DIR/bin/python" -m pip install --quiet pillow >/dev/null 2>&1 || note "Pillow could not be added; image previews are off"; }
 ln -sf "$VENV_DIR/bin/rind" "$BIN_DIR/rind"
-done_msg "$BIN_DIR/rind"
+done_msg "private venv" "$BIN_DIR"

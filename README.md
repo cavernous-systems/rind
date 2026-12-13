@@ -68,6 +68,12 @@ needs Python 3.10 or newer, and can be re-run any time to upgrade. `RIND_REF=v0.
 specific tag or branch; `./install.sh --uninstall` removes rind again. Run from a checkout,
 it installs that folder instead of downloading.
 
+It also finishes the setup for you: it adds a small marked block (`# >>> rind >>>`) to your
+shell's startup file (`~/.bashrc`, `~/.zshrc`, or `~/.config/fish/conf.d/rind.fish`) that puts
+`rind` on your `PATH` and turns on the [shell integration](#shell-integration-cd-on-exit).
+Open a new terminal afterwards. Re-running replaces the block, `--uninstall` removes it, and
+`RIND_NO_MODIFY_RC=1` skips it.
+
 The manual methods below all start from the project folder (the one containing `pyproject.toml`).
 
 ### Option A: pipx or uv
@@ -119,7 +125,7 @@ Option B needs no layered packages: the base image already ships Python.
 
 ### Shell integration (cd on exit)
 
-Add one line to your shell startup file so quitting rind changes your shell's
+The quick installer sets this up for you. Otherwise, add one line to your shell startup file so quitting rind changes your shell's
 folder to the one you were browsing:
 
 ```sh
