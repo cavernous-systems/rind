@@ -125,7 +125,8 @@ Option B needs no layered packages: the base image already ships Python.
 
 ### Shell integration (cd on exit)
 
-The quick installer sets this up for you. Otherwise, add one line to your shell startup file so quitting rind changes your shell's
+The quick installer sets this up for you, and so does `rind --setup-shell` (handy if you installed with pipx/uv
+directly, or before the installer did this). `rind --doctor` shows whether it is set up. Otherwise, add one line to your shell startup file so quitting rind changes your shell's
 folder to the one you were browsing:
 
 ```sh
@@ -318,7 +319,7 @@ Click outside a popup menu to close it.
 
 | Key | Action |
 |---|---|
-| `Enter` | open |
+| `Enter` | open (an executable script or program runs, then waits for Enter so you can read its output) |
 | `g` | **drag out** menu: system clipboard / drag window / file manager |
 | `Alt+C` | copy the selected files to the **system clipboard** as a file list |
 | `Alt+D` | open a **drag window** (ripdrag or dragon) |

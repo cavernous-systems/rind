@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import shutil
 import sys
 from pathlib import Path
 
@@ -36,6 +37,64 @@ end''',
 }
 SHELL_INIT["zsh"] = SHELL_INIT["bash"]
 
+# The same marked block install.sh writes; keep the two in step.
+MARK_BEGIN = "# >>> rind >>>"
+MARK_END = "# <<< rind <<<"
+
+
+def shell_name() -> str:
+    return os.path.basename(os.environ.get("SHELL") or "bash")
+
+
+def rc_file(sh: str) -> Path | None:
+    home = Path.home()
+    if sh == "bash":
+        return home / ".bashrc"
+    if sh == "zsh":
+        return Path(os.environ.get("ZDOTDIR") or home) / ".zshrc"
+    if sh == "fish":
+        return Path(os.environ.get("XDG_CONFIG_HOME") or home / ".config") / "fish" / "conf.d" / "rind.fish"
+    return None
+
+
+def shell_is_set_up(sh: str | None = None) -> bool:
+    rc = rc_file(sh or shell_name())
+    try:
+        return rc is not None and MARK_BEGIN in rc.read_text(errors="replace")
+    except OSError:
+        return False
+
+
+def setup_shell(sh: str | None = None) -> str:
+    """Add (or refresh) the PATH and cd-on-exit block in the shell's startup file. Returns a message."""
+    sh = sh or shell_name()
+    rc = rc_file(sh)
+    if rc is None:
+        return f"Your shell ({sh}) isn't supported here; see \"Shell integration\" in the README."
+    found = shutil.which("rind")
+    bindir = os.path.dirname(found or os.path.abspath(sys.argv[0]))
+    if sh == "fish":
+        body = (f'contains -- "{bindir}" $PATH; or set -gx PATH "{bindir}" $PATH\n'
+                "command -q rind; and rind --init fish | source")
+    else:
+        body = (f'case ":$PATH:" in *":{bindir}:"*) ;; *) export PATH="{bindir}:$PATH" ;; esac\n'
+                f'command -v rind >/dev/null 2>&1 && eval "$(rind --init {sh})"')
+    text = rc.read_text(errors="replace") if rc.exists() else ""
+    kept, skip = [], False
+    for line in text.splitlines():
+        if line == MARK_BEGIN:
+            skip = True
+        elif line == MARK_END:
+            skip = False
+        elif not skip:
+            kept.append(line)
+    out = "\n".join(kept).rstrip("\n")
+    out = (out + "\n\n" if out else "") + f"{MARK_BEGIN}\n{body}\n{MARK_END}\n"
+    rc.parent.mkdir(parents=True, exist_ok=True)
+    with open(rc, "w") as f:  # rewrite in place: keeps the file's permissions and any symlink
+        f.write(out)
+    return f"Set up {rc} (PATH and cd-on-exit). Open a new terminal, or run: exec $SHELL"
+
 
 def run_update(source: str, check_only: bool, yes: bool) -> int:
     from . import updater
@@ -68,6 +127,8 @@ def run_update(source: str, check_only: bool, yes: bool) -> int:
         print(f"rind: update failed: {e}", file=sys.stderr)
         return 1
     print(f"Updated to {rel.version}. Restart rind to use it.")
+    if not os.environ.get("RIND_NO_MODIFY_RC") and not shell_is_set_up():
+        print(setup_shell())
     return 0
 
 
@@ -96,6 +157,8 @@ def main(argv: list[str] | None = None) -> None:
                     help="on exit, write the last folder to FILE (used by the shell integration)")
     ap.add_argument("--init", choices=sorted(SHELL_INIT), metavar="SHELL",
                     help="print shell integration so quitting rind cd's your shell (bash, zsh, fish)")
+    ap.add_argument("--setup-shell", action="store_true",
+                    help="add rind to PATH and turn on cd-on-exit in your shell's startup file")
     ap.add_argument("--update", action="store_true", help="check for a newer version and install it")
     ap.add_argument("--check", action="store_true", help="with --update: only check, don't install")
     ap.add_argument("-y", "--yes", action="store_true", help="with --update: don't ask for confirmation")
@@ -108,6 +171,10 @@ def main(argv: list[str] | None = None) -> None:
 
     if args.init:
         print(SHELL_INIT[args.init])
+        return
+
+    if args.setup_shell:
+        print(setup_shell())
         return
 
     from . import config, updater
@@ -140,3 +207,7 @@ def main(argv: list[str] | None = None) -> None:
             Path(args.cwd_file).write_text(str(app.cwd))
         except OSError:
             pass
+    elif not args.cwd_file and not app.skip_cwd and not shell_is_set_up() and Path(app.cwd) != Path(start):
+        # Run without the shell function, so this shell can't follow: say how to fix that.
+        print(f"rind: your shell stays in {os.getcwd()}. To have quitting rind change folder, run:\n"
+              "  rind --setup-shell", file=sys.stderr)

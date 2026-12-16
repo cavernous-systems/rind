@@ -97,6 +97,22 @@ def launch(candidates: list[list[str]], done: Callable[[bool, str], None], wait:
     threading.Thread(target=work, daemon=True).start()
 
 
+def is_program(path) -> bool:
+    """True for a file that is meant to be run: executable, and a script (#!) or a native program.
+
+    The execute bit alone isn't enough: on FAT/NTFS drives and in files copied from Windows every
+    file has it, and double-clicking a document there must still open it."""
+    p = str(path)
+    if not (os.path.isfile(p) and os.access(p, os.X_OK)):
+        return False
+    try:
+        with open(p, "rb") as f:
+            head = f.read(4)
+    except OSError:
+        return False
+    return head[:2] == b"#!" or head == b"\x7fELF"
+
+
 def has_display() -> bool:
     """True when graphical programs can open windows (false over plain SSH or on a console)."""
     return bool(os.environ.get("WAYLAND_DISPLAY") or os.environ.get("DISPLAY"))
@@ -156,6 +172,9 @@ def diagnose() -> list[str]:
               f"D-Bus session:   {'yes' if os.environ.get('DBUS_SESSION_BUS_ADDRESS') else 'NO (openers need it)'}"]
     found = [" ".join(c[:-1]) for c in system_open_candidates("/")]
     lines.append("Openers tried:    " + (", ".join(found) if found else "NONE found: install xdg-utils"))
+    from . import cli
+    sh = cli.shell_name()
+    lines.append(f"Cd on exit:       {'set up in ' + str(cli.rc_file(sh)) if cli.shell_is_set_up(sh) else 'NOT set up for ' + sh + ' (run: rind --setup-shell)'}")
     for label, names in (("Clipboard tool", ("wl-copy", "xclip")),
                          ("Drag helper", ("ripdrag", "dragon-drop", "xdragon", "dragon")),
                          ("Default opener", ("xdg-mime",))):

@@ -970,6 +970,9 @@ class RindApp(App):
         cmd: Optional[list] = None
         terminal = False
         gui = launcher.has_display()
+        if spec is None and not self.in_archive and launcher.is_program(path):
+            self._run_program(path, gui)
+            return
         if spec is None:
             remembered = openwith.recall(ext) if ext else None
             resolved = openwith.resolve(remembered, path) if remembered else None
@@ -1016,8 +1019,17 @@ class RindApp(App):
             return
         self._start([launcher.wrap(cmd)], label or Path(cmd[-1]).name)
 
-    def _run_in_terminal(self, cmd: list) -> None:
-        """Hand the screen to a program until it exits; pause to show its error if it fails."""
+    def _run_program(self, path: Path, gui: bool) -> None:
+        """Run an executable file. An AppImage is a desktop app, so it starts in its own window;
+        anything else runs here, and rind waits for Enter afterwards so its output can be read."""
+        if gui and path.suffix.lower() == ".appimage":
+            self._start([[str(path)]], path.name)
+        else:
+            self._run_in_terminal([str(path)], pause=True)
+
+    def _run_in_terminal(self, cmd: list, pause: bool = False) -> None:
+        """Hand the screen to a program until it exits; pause to show its error if it fails
+        (or always, with pause=True)."""
         error = ""
         try:
             with self.suspend():
@@ -1025,8 +1037,9 @@ class RindApp(App):
                     rc = subprocess.run(launcher.wrap(cmd), cwd=self.cwd if self.cwd.is_dir() else None).returncode
                 except OSError as e:
                     rc, error = -1, f"Could not run {cmd[0]}: {e.strerror or e}"
-                if rc > 0:
-                    print(f"\n[{cmd[0]} exited with status {rc}]  Press Enter to return to rind", flush=True)
+                if rc > 0 or (pause and not error):
+                    status = f"exited with status {rc}" if rc else "finished"
+                    print(f"\n[{Path(cmd[0]).name} {status}]  Press Enter to return to rind", flush=True)
                     try:
                         input()
                     except (EOFError, KeyboardInterrupt):
