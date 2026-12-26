@@ -58,7 +58,7 @@ specification itself, so `gio` is not required.
 ### Quick install (recommended)
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/elvishcraftsman/rind/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/cavernous-systems/rind/main/install.sh | bash
 ```
 
 `install.sh` installs the newest release (or `main` until a release exists) with **uv**, else
@@ -154,7 +154,7 @@ rm -rf ~/.config/rind ~/.local/state/rind             # optional: config and his
 ## 3. Updating
 
 rind can update itself from published **GitHub releases**. The default source is
-`github:elvishcraftsman/rind`, so out of the box rind checks that repository (at most once a day,
+`github:cavernous-systems/rind`, so out of the box rind checks that repository (at most once a day,
 at start-up) and tells you when a newer release exists. It never installs anything on its own.
 To turn the automatic check off, set `check = false` below; to use a fork, set `source`.
 
@@ -164,7 +164,7 @@ Edit `~/.config/rind/config.toml`:
 
 ```toml
 [update]
-source = "github:elvishcraftsman/rind"   # the default; https://github.com/owner/repo works too
+source = "github:cavernous-systems/rind"   # the default; https://github.com/owner/repo works too
 check = true                         # check automatically at start-up (default true)
 interval_hours = 24                  # how often the automatic check runs
 ```
@@ -854,7 +854,7 @@ rind never modifies your config.
 ## 9. Development
 
 ```sh
-git clone https://github.com/elvishcraftsman/rind && cd rind
+git clone https://github.com/cavernous-systems/rind && cd rind
 python3 -m venv .venv && .venv/bin/pip install -e '.[images]'
 .venv/bin/python tests/test_fileops.py      # engine: trash, copy/move, conflicts, cancel
 .venv/bin/python tests/test_app.py          # end-to-end UI test with a headless Textual pilot

@@ -26,7 +26,7 @@ from typing import Optional
 from . import __version__
 from .config import UPDATE_FILE, read_json, write_json
 
-DEFAULT_SOURCE = "github:elvishcraftsman/rind"
+DEFAULT_SOURCE = "github:cavernous-systems/rind"
 
 
 class UpdateError(Exception):

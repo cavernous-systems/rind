@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Install (or upgrade) rind. Works from a clone of the repo or straight from the web:
 #
-#   curl -fsSL https://raw.githubusercontent.com/elvishcraftsman/rind/main/install.sh | bash
+#   curl -fsSL https://raw.githubusercontent.com/cavernous-systems/rind/main/install.sh | bash
 #
 # Environment:  RIND_REF=<tag|branch>  install that instead of the newest release (default) or main
 #               RIND_NO_IMAGES=1       skip Pillow (image previews)
@@ -9,7 +9,7 @@
 # Options:      --uninstall            remove rind (and its venv, if the script made one)
 set -euo pipefail
 
-REPO="elvishcraftsman/rind"
+REPO="cavernous-systems/rind"
 REPO_URL="https://github.com/$REPO"
 BIN_DIR="${XDG_BIN_HOME:-$HOME/.local/bin}"
 VENV_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/rind/venv"

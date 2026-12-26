@@ -213,7 +213,7 @@ def test_launcher_tries_next_candidate():
 
 
 def test_updater_default_source_and_wheel_asset():
-    assert updater.DEFAULT_SOURCE == "github:elvishcraftsman/rind"
+    assert updater.DEFAULT_SOURCE == "github:cavernous-systems/rind"
     data = {"assets": [{"name": "rind-0.9.0-py3-none-any.whl",
                         "browser_download_url": "https://example.invalid/rind-0.9.0-py3-none-any.whl"},
                        {"name": "rind-0.9.0.tar.gz", "browser_download_url": "https://example.invalid/x.tar.gz"}]}
